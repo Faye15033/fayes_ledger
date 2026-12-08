@@ -443,6 +443,15 @@
 
   .cat-grid{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .field-label-row{ display:flex; justify-content:space-between; align-items:center; margin-bottom:7px; }
+  .note-suggest{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+  .note-suggest-label{ font-size:12px; color: var(--ink-faint); letter-spacing:0.04em; }
+  .note-chip{
+    border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 12px;
+    font-size:13px; color: var(--ink-soft); cursor:pointer; max-width:100%;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition: all .15s ease;
+  }
+  .note-chip:hover{ border-color: var(--gold); color: var(--gold); }
+  .note-chip:active{ transform: scale(0.96); }
   .field-label-row label{ margin-bottom:0; }
   .cat-edit-toggle{ background:none; border:none; color: var(--gold); font-size:12.5px; cursor:pointer; letter-spacing:0.03em; padding:0; }
   .cat-chip{
@@ -750,6 +759,7 @@
       <div class="field">
         <label>備註（選填）</label>
         <input type="text" id="noteInput" placeholder="想記下的小事">
+        <div class="note-suggest" id="noteSuggest" style="display:none;"></div>
       </div>
 
       <button type="submit" class="save-btn" id="formSaveBtn">保 存</button>
@@ -2319,6 +2329,7 @@ enableIndexedDbPersistence(db).catch(() => {});
     if(isTransfer){
       catValue.value = CATS.transfer[0];
       setTransferMode("twd");
+      renderNoteSuggestions();
     } else {
       catValue.value = "";
       currencyField.style.display = "block";
@@ -2363,6 +2374,7 @@ enableIndexedDbPersistence(db).catch(() => {});
           catGrid.querySelectorAll(".cat-chip").forEach(c => c.classList.remove("selected"));
           chip.classList.add("selected");
           catValue.value = cat;
+          renderNoteSuggestions();
         });
         if(catValue.value === cat) chip.classList.add("selected");
       }
@@ -2384,6 +2396,41 @@ enableIndexedDbPersistence(db).catch(() => {});
       });
       catGrid.appendChild(addChip);
     }
+    renderNoteSuggestions();
+  }
+
+  // Recent notes of the same type + category (latest 3 records only, empty ones skipped, duplicates merged)
+  function getRecentNotes(type, category, excludeId){
+    return transactions
+      .filter(t => t.type === type && t.category === category && t.id !== excludeId)
+      .sort((a, b) => (a.date < b.date ? 1 : (a.date > b.date ? -1 : ((b.createdAt || 0) - (a.createdAt || 0)))))
+      .slice(0, 3)
+      .map(t => (t.note || "").trim())
+      .filter(n => n)
+      .filter((n, i, arr) => arr.indexOf(n) === i);
+  }
+  function renderNoteSuggestions(){
+    const box = document.getElementById("noteSuggest");
+    const noteEl = document.getElementById("noteInput");
+    if(!box || !noteEl) return;
+    box.innerHTML = "";
+    if(activeType === "transfer" || !catValue.value){ box.style.display = "none"; return; }
+    const notes = getRecentNotes(activeType, catValue.value, editingTxId);
+    if(notes.length === 0){ box.style.display = "none"; return; }
+    const label = document.createElement("span");
+    label.className = "note-suggest-label";
+    label.textContent = "最近備註：";
+    box.appendChild(label);
+    notes.forEach(text => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "note-chip";
+      btn.textContent = text;
+      btn.title = text;
+      btn.addEventListener("click", () => { noteEl.value = text; });
+      box.appendChild(btn);
+    });
+    box.style.display = "flex";
   }
   renderCatGrid();
 
