@@ -134,7 +134,8 @@ function download(name,data){const a=document.createElement("a");a.href=URL.crea
 const sheet=async f=>{const w=XLSX.read(await f.arrayBuffer(),{raw:true});return XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]],{header:1,raw:true,defval:""})};
 const onFile=(s,fn)=>$(s).onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)try{await fn(f)}catch(x){alert("讀取失敗："+x.message)}};
 onFile("#f1",async f=>{if(T.length&&!confirm(`目前已有 ${T.length} 筆交易。要全部刪除後重新匯入嗎？網頁上新增、修改的交易也會一起刪除。`))return;
- const a=(await sheet(f)).filter(r=>r[0]=="已結"||r[0]=="未結").map(r=>{const o=r[0]=="未結";return{id:crypto.randomUUID(),code:String(r[3]).trim(),name:String(r[4]),bd:day(r[6]),sd:o?"":day(r[7]),qty:num(r[8]),bp:num(r[9]),cost:r2(num(r[10])),sp:o?"":num(r[12]),proceeds:o?0:r2(num(r[13])),price:o?num(r[12]):0,div:num(r[16]),tax:o?0:num(r[19]),bf:num(r[20]),sf:o?0:num(r[21])}});
+ const a=(await sheet(f)).filter(r=>r[0]=="已結"||r[0]=="未結").map(r=>{const o=r[0]=="未結";return{id:"",code:String(r[3]).trim(),name:String(r[4]),bd:day(r[6]),sd:o?"":day(r[7]),qty:num(r[8]),bp:num(r[9]),cost:r2(num(r[10])),sp:o?"":num(r[12]),proceeds:o?0:r2(num(r[13])),price:o?num(r[12]):0,div:num(r[16]),tax:o?0:num(r[19]),bf:num(r[20]),sf:o?0:num(r[21])}});
+ const seen={};a.forEach(t=>{const k=["x",t.code,t.bd,t.sd,t.qty,t.bp,t.sp].join("_").replace(/\//g,"-");seen[k]=(seen[k]||0)+1;t.id=k+"_"+seen[k]});
  if(a.length&&confirm(`匯入 ${a.length} 筆交易？`)){for(const t of [...T])await del("stock_trades",t.id);await saveMany("stock_trades",a)}});
 onFile("#f2",async f=>{const rows=await sheet(f),h=rows[0].map(x=>String(x).trim()),i=n=>h.indexOf(n),seen={},have=new Set(C.map(c=>c.id));
  if(i("日期")<0||i("提出")<0||i("存入")<0)return alert("找不到「日期、提出、存入」欄位");
