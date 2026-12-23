@@ -65,10 +65,12 @@ const t2=s=>{if(!s)return"";const d=new Date(s);for(let n=0;n<2;){d.setUTCDate(d
 const rawFee=a=>Math.max(S.min,a*.001425*S.disc),fee=a=>Math.floor(rawFee(a));
 const rate=(t,sd)=>t.code.startsWith("00")?.001:sd==t.bd?.0015:.003;
 const net=(t,p,sd)=>{const a=p*t.qty;return r2(a-rawFee(a)-Math.floor(a*rate(t,sd)))};
-let quotes={};
+let quotes={};const asked={};
+function need(code){if(asked[code])return;asked[code]=1;const d=new Date(Date.now()-20*864e5).toISOString().slice(0,10);
+ fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${encodeURIComponent(code)}&start_date=${d}`).then(r=>r.json()).then(j=>{const x=(j.data||[]).filter(x=>x.close>0).pop();if(x&&!quotes[code]){quotes[code]=[x.close,x.date];render()}}).catch(()=>{})}
 const manual=t=>t.price&&(!quotes[t.code]||(t.priceAt||"")>=quotes[t.code][1]);
-const cur=t=>manual(t)?t.price:quotes[t.code]?.[0]??t.bp;
-const loadQuotes=()=>fetch("prices.json?t="+Date.now()).then(r=>r.json()).then(j=>{quotes=j.p;render()}).catch(()=>{});
+const cur=t=>{if(!quotes[t.code])need(t.code);return manual(t)?t.price:quotes[t.code]?.[0]??t.bp};
+const loadQuotes=()=>fetch("prices.json?t="+Date.now()).then(r=>r.json()).then(j=>{quotes={...quotes,...j.p};render()}).catch(()=>{});
 const value=t=>net(t,cur(t),today());
 const pnl=t=>(t.sd?t.proceeds:value(t))-t.cost;
 function estimates(){const m={};T.forEach(t=>{if(t.ab)m[t.bsd]=(m[t.bsd]||0)-t.cost;if(t.as&&t.sd)m[t.ssd]=(m[t.ssd]||0)+t.proceeds});
@@ -82,7 +84,7 @@ const nm=t=>esc(t.code)+"<br>"+esc(nameOf(t)),acts=t=>`<button data-a="edit" dat
 const hist=()=>T.filter(t=>t.sd&&(all||(ym(new Date(t.sd))>=from&&ym(new Date(t.sd))<=to))).sort((a,b)=>a.sd<b.sd?1:-1);
 let panel=false,px={};
 const tools=h=>`<div class="bar">${btn("panel","",panel?"－":"＋")}</div>`+(panel&&h?`<div class="bar">${h}</div>`:"");
-const lastPrice=code=>gone.has(code)?undefined:quotes[code]?.[0]??T.find(t=>!t.sd&&t.code==code&&t.price)?.price;
+const lastPrice=code=>gone.has(code)?undefined:(quotes[code]||need(code),quotes[code]?.[0])??T.find(t=>!t.sd&&t.code==code&&t.price)?.price;
 const updn=v=>v<0?"dn":"up",rateText=(v,b)=>b?(v/b*100).toFixed(2)+"%":"—";
 const gainBox=(v,b)=>`<div class="pl ${updn(v)}" data-v="${v}">${f2(v)}<br>${rateText(v,b)}</div>`;
 const views={
