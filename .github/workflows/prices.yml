@@ -1,0 +1,63 @@
+name: stock-prices
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 7 * * 1-5'   # 台北 15:30
+    - cron: '30 10 * * 1-5'  # 台北 18:30 補抓
+permissions:
+  contents: write
+  pages: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 抓收盤價
+        run: |
+          python3 - <<'PY'
+          import json, re, subprocess, os
+          path = 'stock/prices.json'
+          old = json.load(open(path))['p'] if os.path.exists(path) else {}
+          sources = [
+              ('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL', 'Code', 'ClosingPrice'),
+              ('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes', 'SecuritiesCompanyCode', 'Close'),
+          ]
+          ok = 0
+          for url, key, col in sources:
+              try:
+                  raw = subprocess.check_output(['curl', '-sSfL', '--retry', '3', '-m', '90', '-A', 'Mozilla/5.0', url])
+                  count = 0
+                  for row in json.loads(raw):
+                      code = str(row.get(key, '')).strip()
+                      if not re.fullmatch(r'\d{4}[A-Z]?|00\d{2,4}[A-Z]?', code):
+                          continue
+                      try:
+                          close = float(str(row[col]).replace(',', ''))
+                          d = str(row['Date']).replace('/', '')
+                          date = f'{int(d[:-4]) + (1911 if len(d) == 7 else 0)}-{d[-4:-2]}-{d[-2:]}'
+                      except (ValueError, KeyError):
+                          continue
+                      if close > 0:
+                          old[code] = [close, date]
+                          count += 1
+                  print(url, count)
+                  ok += count > 0
+              except Exception as e:
+                  print('失敗', url, e)
+          if not ok:
+              raise SystemExit('兩個來源都抓不到資料')
+          os.makedirs('stock', exist_ok=True)
+          json.dump({'p': old}, open(path, 'w'), separators=(',', ':'))
+          PY
+      - name: 存檔並重新發布網頁
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add stock/prices.json
+          git diff --cached --quiet && exit 0
+          git commit -m "update prices"
+          git pull --rebase
+          git push
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
