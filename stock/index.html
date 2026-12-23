@@ -65,7 +65,11 @@ const t2=s=>{if(!s)return"";const d=new Date(s);for(let n=0;n<2;){d.setUTCDate(d
 const rawFee=a=>Math.max(S.min,a*.001425*S.disc),fee=a=>Math.floor(rawFee(a));
 const rate=(t,sd)=>t.code.startsWith("00")?.001:sd==t.bd?.0015:.003;
 const net=(t,p,sd)=>{const a=p*t.qty;return r2(a-rawFee(a)-Math.floor(a*rate(t,sd)))};
-const value=t=>net(t,t.price||t.bp,today());
+let quotes={};
+const manual=t=>t.price&&(!quotes[t.code]||(t.priceAt||"")>=quotes[t.code][1]);
+const cur=t=>manual(t)?t.price:quotes[t.code]?.[0]??t.bp;
+const loadQuotes=()=>fetch("prices.json?t="+Date.now()).then(r=>r.json()).then(j=>{quotes=j.p;render()}).catch(()=>{});
+const value=t=>net(t,cur(t),today());
 const pnl=t=>(t.sd?t.proceeds:value(t))-t.cost;
 function estimates(){const m={};T.forEach(t=>{if(t.ab)m[t.bsd]=(m[t.bsd]||0)-t.cost;if(t.as&&t.sd)m[t.ssd]=(m[t.ssd]||0)+t.proceeds});
  return Object.entries(m).map(([d,a])=>({d,a,real:C.filter(c=>c.d==d&&c.tag=="交割")}))}
@@ -78,16 +82,14 @@ const nm=t=>esc(t.code)+"<br>"+esc(nameOf(t)),acts=t=>`<button data-a="edit" dat
 const hist=()=>T.filter(t=>t.sd&&(all||(ym(new Date(t.sd))>=from&&ym(new Date(t.sd))<=to))).sort((a,b)=>a.sd<b.sd?1:-1);
 let panel=false,px={};
 const tools=h=>`<div class="bar">${btn("panel","",panel?"－":"＋")}</div>`+(panel&&h?`<div class="bar">${h}</div>`:"");
-function lastPrice(code){if(!(code in px)){px[code]=null;const d=new Date(Date.now()-20*864e5).toISOString().slice(0,10);
-  fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${encodeURIComponent(code)}&start_date=${d}`).then(r=>r.json()).then(j=>{const a=(j.data||[]).filter(x=>x.close>0);if(a.length){px[code]=a[a.length-1].close;render()}}).catch(()=>{})}
- return px[code]||T.find(t=>!t.sd&&t.code==code&&t.price)?.price}
+const lastPrice=code=>gone.has(code)?undefined:quotes[code]?.[0]??T.find(t=>!t.sd&&t.code==code&&t.price)?.price;
 const updn=v=>v<0?"dn":"up",rateText=(v,b)=>b?(v/b*100).toFixed(2)+"%":"—";
 const gainBox=(v,b)=>`<div class="pl ${updn(v)}" data-v="${v}">${f2(v)}<br>${rateText(v,b)}</div>`;
 const views={
 持股(){const o=T.filter(t=>!t.sd).sort((a,b)=>a.code.localeCompare(b.code)||a.bd.localeCompare(b.bd)),codes=[...new Set(o.map(t=>t.code))],v=total(o,value),cost=total(o,t=>t.cost),div=total(o,t=>t.div),g=v-cost+div;
  return sum([["成本",n0(cost)],["持股估值",n0(v)],["股利",n0(div)],["含股利獲利／報酬率",f2(g)+"<br>"+rateText(g,cost),updn(g)]])+
  `${tools(`<button class="add" data-a="new">新增</button> 手續費折數 <input type="number" step=".01" data-set="disc" value="${S.disc}"> 低消 <input type="number" data-set="min" value="${S.min}">`)}`+
- table(["代號名稱","買入日","天數","股數","買價","成本","賣價","淨收","股利","含股利獲利／報酬率","操作"],o.map(t=>{const g=value(t)-t.cost+t.div;return[nm(t),t.bd,days(t.bd,today()),t.qty,f2(t.bp),n0(t.cost),`<input type="number" step="any" data-price="${esc(t.code)}" value="${t.price||""}">`,n0(value(t)),n0(t.div),gainBox(g,t.cost),acts(t)]}),"",o.map(t=>"g"+codes.indexOf(t.code)%2))},
+ table(["代號名稱","買入日","天數","股數","買價","成本","賣價","淨收","股利","含股利獲利／報酬率","操作"],o.map(t=>{const g=value(t)-t.cost+t.div;return[nm(t),t.bd,days(t.bd,today()),t.qty,f2(t.bp),n0(t.cost),`<input type="number" step="any" data-price="${esc(t.code)}" value="${cur(t)}"><br><small>${manual(t)?"手動":quotes[t.code]?quotes[t.code][1].slice(5)+" 收盤":"買價"}</small>`,n0(value(t)),n0(t.div),gainBox(g,t.cost),acts(t)]}),"",o.map(t=>"g"+codes.indexOf(t.code)%2))},
 歷史(){return`${tools(`賣出年月 <input id="from" size="7" maxlength="6" inputmode="numeric" value="${from}">－<input id="to" size="7" maxlength="6" inputmode="numeric" value="${to}">${btn("more","",all?"－ 依年月區間":"＋ 全部紀錄")}${btn("xls","","匯出 Excel")}`)}`+
  table(["代號名稱","買入日","賣出日","天數","股數","買價","成本","賣價","淨收","獲利","獲利率","稅","買手續費","賣手續費","股利","含股利獲利","報酬率","當沖","操作"],hist().map(t=>{const p=pnl(t),g=p+t.div;return[nm(t),t.bd,t.sd,days(t.bd,t.sd),t.qty,f2(t.bp),n0(t.cost),f2(t.sp),n0(t.proceeds),n0(p),pct(p,t.cost),n0(t.tax),n0(t.bf),n0(t.sf),n0(t.div),n0(g),pct(g,t.cost),t.sd==t.bd?"是":"否",acts(t)]}),"wide zebra")+legend()},
 虧損股(){const m={};T.filter(t=>t.sd).forEach(t=>(m[t.code]=m[t.code]||[]).push(t));
@@ -186,7 +188,7 @@ async function exportXlsx(){const w=new ExcelJS.Workbook(),ws=w.addWorksheet("�
  ws.columns.forEach(c=>c.width=14);
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([await w.xlsx.writeBuffer()]));a.download=`股票歷史明細_${today()}.xlsx`;a.click()}
 document.addEventListener("change",e=>{const x=e.target,d=x.dataset;
- if(d.price!=null)T.filter(t=>!t.sd&&t.code==d.price).forEach(t=>save("stock_trades",{...t,price:num(x.value)}));
+ if(d.price!=null)T.filter(t=>!t.sd&&t.code==d.price).forEach(t=>save("stock_trades",{...t,price:num(x.value),priceAt:today()}));
  else if(d.col!=null){const i=+d.col,o=(hide[tab]||[]).filter(n=>n!=i);if(!x.checked)o.push(i);hide[tab]=o;try{localStorage.stockCols3=JSON.stringify(hide)}catch(e){}}
  else if(d.set){S[d.set]=num(x.value);saveS()}
  else if(d.rec){(S.rec[d.rec]=S.rec[d.rec]||{})[d.f]=x.value===""?null:num(x.value);saveS()}
@@ -199,7 +201,7 @@ onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];T=[];C=[];
  if(u&&u.email!=ME){$("#msg").textContent="這個帳號沒有使用權限";signOut(auth);return}
  uid=u?.uid;$("#gate").hidden=!!u;$("#app").hidden=!u;
  if(!u){$("#view").innerHTML="";return}
- loadInfo();
+ loadInfo();loadQuotes();
  const err=e=>alert("讀取失敗："+e.message);
  unsub=[onSnapshot(col("stock_trades"),s=>{T=s.docs.map(d=>d.data());render()},err),onSnapshot(col("stock_cash"),s=>{C=s.docs.map(d=>d.data());render()},err),
  onSnapshot(col("stock_settings"),s=>{s.forEach(d=>S={...S,...d.data()});render()},err)]});
