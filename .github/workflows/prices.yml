@@ -36,7 +36,7 @@ jobs:
           for market, sources in markets.items():
               for url, parse in sources:
                   try:
-                      raw = subprocess.check_output(['curl', '-sSfL', '--retry', '3', '-m', '90', '-A', 'Mozilla/5.0', url])
+                      raw = subprocess.check_output(['curl', '-sSfL', '--retry', '5', '--retry-all-errors', '--retry-delay', '20', '-m', '90', '-A', 'Mozilla/5.0', url])
                       count = 0
                       for code, price, day in parse(raw):
                           code = str(code).strip()
