@@ -102,15 +102,14 @@ const views={
  const inv=(S.open||0)+total(a,c=>c.tag=="發財金"?c.in:c.tag=="轉出"?-c.out:0),dv=total(a,c=>c.tag=="股息"?c.in:0),v=total(T.filter(t=>!t.sd),value),bal=(S.open||0)+total(a,c=>c.in-c.out),g=v+bal-inv;
  return sum([["總投入",n0(inv)],["總股息",n0(dv)],["帳戶現金",n0(bal)],["持股估值",n0(v)],["總獲利／總獲利率",f2(g)+"<br>"+rateText(g,inv),updn(g)]])+
  bad.map(e=>`<p class="neg">${e.d} 交割款不符：系統 ${n0(e.a)}，銀行 ${n0(total(e.real,c=>c.in-c.out))}</p>`).join("")+
- `<div class="bar">日期 <input id="cfrom" size="7" maxlength="6" inputmode="numeric" placeholder="YYYYMM" value="${cfrom}">－<input id="cto" size="7" maxlength="6" inputmode="numeric" placeholder="YYYYMM" value="${cto}"></div><div class="bar" style="flex-wrap:nowrap"><button class="add" data-a="cnew">新增明細</button><span>期初帳戶現金</span><input type="number" step="any" data-set="open" value="${S.open??""}"></div>`+table(["日期","提出","存入","說明","備註",""],a.filter(c=>{const m=c.d.slice(0,7).replace("-","");return(!cfrom||m>=cfrom)&&(!cto||m<=cto)}).map(c=>[c.d,n0(c.out),n0(c.in),esc(c.memo),esc(c.tag),c.est?"":btn("cedit",c.id,"✎")+btn("cdel",c.id,"✕")]),"zebra")},
+ `<div class="bar">日期 <input id="cfrom" size="7" maxlength="6" inputmode="numeric" placeholder="YYYYMM" value="${cfrom}">－<input id="cto" size="7" maxlength="6" inputmode="numeric" placeholder="YYYYMM" value="${cto}"> <button class="add" data-a="cnew">新增明細</button><span>期初帳戶現金</span><input type="number" step="any" data-set="open" value="${S.open??""}"></div>`+table(["日期","提出","存入","說明","備註",""],a.filter(c=>{const m=c.d.slice(0,7).replace("-","");return(!cfrom||m>=cfrom)&&(!cto||m<=cto)}).map(c=>[c.d,n0(c.out),n0(c.in),esc(c.memo),esc(c.tag),c.est?"":btn("cedit",c.id,"✎")+btn("cdel",c.id,"✕")]),"zebra")},
 月結(){const c=T.filter(t=>t.sd),divs=C.filter(x=>x.tag=="股息"),first=[...c.map(t=>t.sd),...divs.map(x=>x.d),...Object.keys(S.rec),today()].map(d=>d.slice(0,7)).sort()[0],months=[];
  for(let[y,m]=today().slice(0,7).split("-").map(Number);;){const k=y+"-"+String(m).padStart(2,"0");if(k<first)break;months.push(k);if(!--m){m=12;y--}}
  let d1=0,d2=0;const rows=months.map(k=>{const r=S.rec[k]||{},p=total(c.filter(t=>t.sd.startsWith(k)&&(kind=="全部"||(t.sd==t.bd)==(kind=="當沖"))),pnl),g=total(divs.filter(x=>x.d.startsWith(k)),x=>x.in),
   a=kind=="全部"&&r.app!=null?p-r.app:null,b=r.div!=null?g-r.div:null;d1+=a||0;d2+=b||0;
   const inp=(f,type="number")=>`<input type="${type}" data-rec="${k}" data-f="${f}" value="${esc(r[f]??"")}">`;
   return[k.replace("-",""),n0(p),inp("app"),a==null?"—":n0(a),n0(g),inp("div"),b==null?"—":n0(b),inp("note","text")]});
- return`<div class="bar"><select id="kd">${["全部","當沖","非當沖"].map(x=>`<option ${x==kind?"selected":""}>${x}</option>`).join("")}</select></div>`+
- sum([["結算差額累計",kind=="全部"?n0(d1):"—"],["股利差額累計",n0(d2)]])+
+ return sum([["結算差額累計",kind=="全部"?n0(d1):"—"],["股利差額累計",n0(d2)]])+
  table(["年月","結算獲利","APP 結算","結算差額","入帳股利","手動股利","股利差額","備註"],rows,"zebra keephead")}};
 function columns(){const tb=$("#view").querySelector?.("table"),page=Object.keys(views)[tab];if(!tb||page=="月結"||page=="資金")return;const off=hide[tab]||[],h=[...tb.rows[0].cells].map(c=>c.textContent);
  [...tb.rows].forEach(r=>[...r.cells].forEach((c,i)=>c.hidden=off.includes(i)));
