@@ -73,7 +73,7 @@ const net=(t,p,sd)=>{const a=p*t.qty;return r2(a-rawFee(a)-Math.floor(a*rate(t,s
 let quotes={};const asked={};
 function need(code){if(asked[code])return;asked[code]=1;const d=new Date(Date.now()-20*864e5).toISOString().slice(0,10);
  fetch(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${encodeURIComponent(code)}&start_date=${d}`).then(r=>r.json()).then(j=>{const x=(j.data||[]).filter(x=>x.close>0).pop();if(x&&!quotes[code]){quotes[code]=[x.close,x.date];render()}}).catch(()=>{})}
-const manual=t=>t.price&&(!quotes[t.code]||(t.priceAt||"")>=quotes[t.code][1]);
+const manual=t=>t.price&&(!quotes[t.code]||t.priceAt==today());
 const cur=t=>{if(!quotes[t.code])need(t.code);return manual(t)?t.price:quotes[t.code]?.[0]??t.bp};
 const loadQuotes=()=>fetch("prices.json?t="+Date.now()).then(r=>r.json()).then(j=>{quotes={...quotes,...j.p};render()}).catch(()=>{});
 const value=t=>net(t,cur(t),today());
