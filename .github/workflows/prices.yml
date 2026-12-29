@@ -18,26 +18,33 @@ jobs:
           import json, re, subprocess, os
           path = 'stock/prices.json'
           old = json.load(open(path))['p'] if os.path.exists(path) else {}
+          def twseweb(raw):
+              j = json.loads(raw, strict=False)
+              f = [x.strip() for x in j['fields']]
+              return [(r[f.index('證券代號')], r[f.index('收盤價')], j['date']) for r in j['data']]
           def openapi(raw, key, col):
-              return [(r.get(key), r.get(col), r.get('Date')) for r in json.loads(raw)]
+              return [(r.get(key), r.get(col), r.get('Date')) for r in json.loads(raw, strict=False)]
           def tpexweb(raw):
-              j = json.loads(raw)
+              j = json.loads(raw, strict=False)
               t = j['tables'][0]
               f = [x.strip() for x in t['fields']]
               return [(r[f.index('代號')], r[f.index('收盤')], j['date']) for r in t['data']]
           TPEX = 'https://www.tpex.org.tw/'
           markets = {
-              '上市': [('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL', lambda r: openapi(r, 'Code', 'ClosingPrice'))],
+              '上市': [('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL', lambda r: openapi(r, 'Code', 'ClosingPrice')),
+                     ('https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY_ALL?response=json', twseweb),
+                     ('https://www.twse.com.tw/exchangeReport/STOCK_DAY_ALL?response=json', twseweb)],
               '上櫃': [(TPEX + 'openapi/v1/tpex_mainboard_daily_close_quotes', lambda r: openapi(r, 'SecuritiesCompanyCode', 'Close')),
                        (TPEX + 'openapi/v1/tpex_mainboard_quotes', lambda r: openapi(r, 'SecuritiesCompanyCode', 'Close')),
                        (TPEX + 'www/zh-tw/afterTrading/dailyQuotes?response=json', tpexweb)],
           }
           failed = []
           for market, sources in markets.items():
+              got = False
               for url, parse in sources:
                   try:
-                      raw = subprocess.check_output(['curl', '-sSfL', '--retry', '5', '--retry-all-errors', '--retry-delay', '20', '-m', '90', '-A', 'Mozilla/5.0', url])
-                      count = 0
+                      raw = subprocess.check_output(['curl', '-sSfL', '--retry', '5', '--retry-all-errors', '--retry-delay', '20', '--compressed', '-m', '240', '-A', 'Mozilla/5.0', url])
+                      count, newest = 0, ''
                       for code, price, day in parse(raw):
                           code = str(code).strip()
                           if not re.fullmatch(r'\d{4}[A-Z]?|00\d{2,4}[A-Z]?', code):
@@ -48,17 +55,19 @@ jobs:
                               date = f'{int(d[:-4]) + (1911 if len(d) == 7 else 0)}-{d[-4:-2]}-{d[-2:]}'
                           except ValueError:
                               continue
-                          if close > 0:
+                          newest = max(newest, date)
+                          if close > 0 and date >= old.get(code, [0, ''])[1]:
                               old[code] = [close, date]
                               count += 1
-                      print(market, url, count, '筆')
-                      if count > 100:
+                      print(market, url, count, '筆', newest)
+                      got = got or count > 100
+                      if count > 100 and market != '上市':
                           break
                   except Exception as e:
                       print(market, '失敗', url, e)
-              else:
+              if not got:
                   failed.append(market)
-          print('5483 =', old.get('5483'))
+          print('2317 =', old.get('2317'), '5483 =', old.get('5483'))
           os.makedirs('stock', exist_ok=True)
           json.dump({'p': old}, open(path, 'w'), separators=(',', ':'))
           open('failed.txt', 'w').write(' '.join(failed))
