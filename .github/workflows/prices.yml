@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: '30 7 * * 1-5'   # 台北 15:30
     - cron: '30 10 * * 1-5'  # 台北 18:30 補抓
+    - cron: '0 15 * * 1-5'   # 台北 23:00 補抓
+    - cron: '0 22 * * 1-5'   # 台北隔天 06:00 補抓
 permissions:
   contents: write
   pages: write
